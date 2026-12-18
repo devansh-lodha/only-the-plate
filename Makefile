@@ -7,7 +7,7 @@
 #   make clean    remove the downloaded data and scratch files
 
 # The README's images, each drawn by assets/readme.typ under this name.
-IMAGES := banner puzzle differences price-bias model clustering
+IMAGES := banner puzzle differences price-bias model clustering pipeline
 
 .PHONY: all data report slides images clean
 

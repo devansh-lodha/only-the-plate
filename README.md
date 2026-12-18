@@ -218,16 +218,7 @@ Install the R packages with `install.packages(c("nanoparquet", "dplyr", "ggplot2
 | `make images` | Draws the images in `assets/` |
 | `make clean` | Removes the downloaded data and scratch files |
 
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#DCEBFB", "primaryBorderColor": "#2B6CB0", "primaryTextColor": "#1E293B", "lineColor": "#64748B"}}}%%
-flowchart LR
-    csv["Pinned CSV"] --> data["src/data<br/>check and clean"]
-    data --> rmd["report.Rmd<br/>model and text"]
-    rmd --> pdf["report.pdf"]
-    rmd --> export["export.R<br/>numbers and figures"]
-    export --> typ["main.typ"]
-    typ --> slides["slides.pdf"]
-```
+<p align="center"><img src="assets/pipeline.png" width="100%" alt="How the files are built: the pinned CSV is checked and cleaned in src/data, then report.Rmd fits the model and writes report.pdf; export.R takes the report's numbers and figures into main.typ, which compiles to slides.pdf"></p>
 
 ## Repository layout
 

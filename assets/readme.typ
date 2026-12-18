@@ -13,6 +13,7 @@
 #let track = rgb("#E2E8F0")
 #let blue = rgb("#2B6CB0")
 #let coral = rgb("#C24B38")
+#let teal = rgb("#1D7A74")
 
 // A white card with rounded corners on a transparent page, so it reads on light and dark pages. The
 // social preview fills its page instead, because link previews need a solid background.
@@ -94,7 +95,46 @@
   )))
 }
 
+// How the files are built, left to right: gray for the data, blue for code, teal for the results.
+#let pipeline = {
+  let (w, h, gap, drop) = (170pt, 80pt, 38pt, 116pt)
+  let x(col) = col * (w + gap)
+  let y(row) = row * drop
+  let file(col, row, title, note, fill: white, edge: hairline) = place(dx: x(col), dy: y(row), box(
+    width: w, height: h, radius: 10pt, fill: fill, stroke: 1.5pt + edge,
+    align(center + horizon, stack(spacing: 9pt,
+      text(size: 22pt, weight: "bold", title), text(size: 17pt, fill: muted, note)))))
+  let data = file.with(fill: rgb("#F1F5F9"), edge: hairline)
+  let code = file.with(fill: rgb("#DCEBFB"), edge: blue)
+  let result = file.with(fill: rgb("#D6F2EF"), edge: teal)
+  let head(px, py) = place(polygon(fill: muted, (px, py), (px - 11pt, py - 6.5pt), (px - 11pt, py + 6.5pt)))
+  let next(col, row) = {
+    place(line(start: (x(col) + w + 3pt, y(row) + h / 2), end: (x(col + 1) - 10pt, y(row) + h / 2), stroke: 2pt + muted))
+    head(x(col + 1) - 3pt, y(row) + h / 2)
+  }
+  card(inset: 34pt, box(width: x(5) + w, height: drop + h, {
+    data(0, 0, "Pinned CSV", "commit eb73b9b")
+    next(0, 0)
+    code(1, 0, "src/data", "check and clean")
+    next(1, 0)
+    code(2, 0, "report.Rmd", "model and text")
+    next(2, 0)
+    result(3, 0, "report.pdf", "the report")
+    // The report's code also feeds the slides.
+    let start = x(2) + w / 2
+    place(curve(stroke: 2pt + muted, curve.move((start, h + 3pt)), curve.line((start, drop + h / 2)),
+      curve.line((x(3) - 10pt, drop + h / 2))))
+    head(x(3) - 3pt, drop + h / 2)
+    code(3, 1, "export.R", "numbers, figures")
+    next(3, 1)
+    code(4, 1, "main.typ", "the slide source")
+    next(4, 1)
+    result(5, 1, "slides.pdf", "the slides")
+  }))
+}
+
 #if name in ("banner", "social-preview") { banner }
+#if name == "pipeline" { pipeline }
 #if name == "differences" {
   card(inset: 1cm, image("../slides/figures/differences.pdf", width: 27.7cm))
 }
