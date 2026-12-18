@@ -1,0 +1,581 @@
+---
+title: "Only the Plate?"
+subtitle: "Non-Food Features and Michelin Stars at the Same Price"
+author: "Devansh Lodha"
+date: |
+  | HS 523: Quantitative Research Methods in Social Sciences
+  | Indian Institute of Technology Gandhinagar, Fall 2026
+output:
+  pdf_document:
+    latex_engine: xelatex
+fontsize: 12pt
+linestretch: 1.1
+mainfont: Lato
+mathfont: Lete Sans Math
+---
+
+```{r setup, include=FALSE}
+library(nanoparquet)
+library(MASS)
+library(dplyr)
+library(ggplot2)
+library(knitr)
+library(sandwich)
+
+# cairo_pdf embeds the Lato font used inside the figures.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, dev = "cairo_pdf")
+
+# Palette: pastel fills with matching strokes, shared with the slides.
+ink <- "#1E293B"; muted <- "#64748B"; guide_col <- "#F1F5F9"; rule <- "#CBD5E1"
+blue_fill <- "#DCEBFB"; blue <- "#2B6CB0"
+teal_fill <- "#D6F2EF"; teal <- "#1D7A74"
+coral <- "#C24B38"
+gray_fill <- "#E2E8F0"; gray <- "#64748B"
+
+# Tufte-style theme: no axis lines or minor grid, faint guides only.
+theme_report <- function() {
+  theme_minimal(base_family = "Lato", base_size = 12) +
+    theme(
+      panel.grid.minor = element_blank(),
+      panel.grid.major = element_line(color = guide_col, linewidth = 0.5),
+      axis.text = element_text(color = muted, size = 10.5),
+      axis.title = element_text(color = ink, size = 11.5),
+      strip.text = element_text(color = ink, face = "bold", size = 11),
+      legend.title = element_blank(),
+      legend.text = element_text(color = ink, size = 10.5)
+    )
+}
+# Text size inside plots (millimetres), about 10.5pt.
+label_size <- 3.7
+
+# Number formatting for prose and tables.
+pct <- function(x, d = 1) formatC(100 * x, format = "f", digits = d)
+num <- function(x, d = 1) formatC(x, format = "f", digits = d, big.mark = ",")
+int <- function(x) formatC(x, format = "d", big.mark = ",")
+signed <- function(x, d = 1) ifelse(x < 0, paste0("−", num(abs(x), d)), paste0("+", num(x, d)))
+fmt_p <- function(p) ifelse(p < 0.001, "< 0.001", formatC(p, format = "f", digits = 3))
+number_word <- function(n) {
+  words <- c("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+             "eleven", "twelve")
+  stopifnot(n >= 0, n <= 12)
+  words[n + 1]
+}
+capitalize <- function(s) paste0(toupper(substring(s, 1, 1)), substring(s, 2))
+and_list <- function(x) if (length(x) < 2) x else paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
+# Pandoc sets relative column widths from the dashes in a pipe table's separator row.
+with_widths <- function(k, widths) {
+  i <- grep("^\\|:?-", k)[1]
+  cells <- strsplit(gsub("^\\||\\|$", "", k[i]), "|", fixed = TRUE)[[1]]
+  k[i] <- paste0("|", paste0(ifelse(startsWith(cells, ":"), ":", "-"), strrep("-", widths - 2),
+                             ifelse(endsWith(cells, ":"), ":", "-"), collapse = "|"), "|")
+  k
+}
+```
+
+```{r load-data, include=FALSE}
+# slides/export.R renders a copy next to its own data file; otherwise the data live in data/.
+data_file <- if (file.exists("michelin_clean.parquet")) "michelin_clean.parquet" else "../data/michelin_clean.parquet"
+guide <- read_parquet(data_file)
+```
+
+```{r prepare-data, include=FALSE}
+features <- grep("^facility_", names(guide), value = TRUE)
+
+# Plain-English names, grouped by the part of Michelin's claim each feature touches.
+feature_label <- c(
+  facility_great_view = "Great view", facility_terrace = "Terrace", facility_garden_or_park = "Garden or park",
+  facility_air_conditioning = "Air conditioning", facility_wheelchair_access = "Wheelchair access",
+  facility_car_park = "Car park",
+  facility_valet_parking = "Valet parking", facility_counter_dining = "Counter dining", facility_brunch = "Brunch",
+  facility_interesting_wine_list = "Interesting wine list", facility_notable_sake_list = "Notable sake list",
+  facility_shoes_must_be_removed = "Shoes must be removed", facility_no_alcohol_served = "No alcohol served",
+  facility_bring_your_own_bottle = "Bring your own bottle"
+)
+feature_group <- setNames(
+  c(rep("Setting", 3), rep("Comfort and access", 3), rep("Service", 3), rep("Drinks", 2), rep("Rare", 3)),
+  names(feature_label)
+)
+
+# Town size: listed restaurants in the same (country, city); some city names occur in two countries.
+guide <- guide %>% group_by(country, city) %>% mutate(town_size = n()) %>% ungroup()
+
+# Every restaurant with a price, with the outcome and the model variables.
+rest <- guide %>%
+  filter(!is.na(price_tier)) %>%
+  mutate(
+    star = as.integer(award %in% c("1 Star", "2 Stars", "3 Stars")),
+    stars = factor(case_when(award == "1 Star" ~ 1, award == "2 Stars" ~ 2, award == "3 Stars" ~ 3, TRUE ~ 0),
+                   ordered = TRUE),
+    log_town = log10(town_size),
+    across(all_of(features), as.integer)
+  )
+
+# Features listed by fewer than 1% of restaurants are left out of the model.
+feature_share <- sapply(features, function(f) mean(rest[[f]]))
+rare_terms <- features[feature_share < 0.01]
+main_terms <- setdiff(names(feature_label), rare_terms)
+
+# Markets with fewer than 30 restaurants or no star share one baseline.
+market <- rest %>% group_by(country) %>% summarise(n = n(), stars = sum(star), .groups = "drop")
+pooled <- market$country[market$n < 30 | market$stars == 0]
+rest <- rest %>% mutate(baseline = factor(ifelse(country %in% pooled, "Other", country)))
+```
+
+```{r describe-data, include=FALSE}
+n_raw <- nrow(guide)
+n_rest <- nrow(rest)
+n_markets <- n_distinct(guide$country)
+n_cities <- nrow(distinct(guide, country, city))
+shared_city_names <- guide %>% distinct(country, city) %>% count(city) %>% filter(n > 1) %>% nrow()
+n_groups <- nlevels(rest$baseline)
+n_clusters <- n_distinct(rest$country)
+
+# Star rates by price tier, and how the stars split.
+tier_rate <- tapply(rest$star, rest$price_tier, mean)
+one_star_share <- mean(rest$award[rest$star == 1] == "1 Star")
+
+# Population formulas: the restaurants are the whole guide, not a sample.
+pop_sd <- function(x) sqrt(mean((x - mean(x))^2))
+skew <- function(x) mean((x - mean(x))^3) / mean((x - mean(x))^2)^1.5
+town_mean <- mean(rest$town_size)
+town_sd <- pop_sd(rest$town_size)
+town_median <- median(rest$town_size)
+town_skew <- skew(rest$town_size)
+log_town_skew <- skew(rest$log_town)
+largest_city <- rest$city[which.max(rest$town_size)]
+
+# Town size and setting: the only listed restaurant in town against cities with 100 or more.
+village <- rest$town_size == 1
+big_city <- rest$town_size >= 100
+share_in <- function(x, rows) mean(x[rows])
+
+# Country differences in star rates and listing habits.
+tier4_rate <- function(c) mean(rest$star[rest$price_tier == 4 & rest$country == c])
+ac_share <- function(c) mean(rest$facility_air_conditioning[rest$country == c])
+
+# Facts behind the sources of bias and the unused columns.
+n_listed <- rowSums(rest[features])
+no_feature_rows <- n_listed == 0
+listed_star <- mean(n_listed[rest$star == 1])
+listed_other <- mean(n_listed[rest$star == 0])
+pet_blank <- mean(is.na(guide$pet_policy))
+green_markets <- n_distinct(guide$country[guide$green_star])
+```
+
+```{r fit-models, include=FALSE}
+# Main model: logit with the 11 features, price tier (1 to 4), log10 town size, and country baselines.
+controls <- "price_tier + log_town + baseline"
+fit_logit <- function(data = rest, terms = main_terms, extra = controls, link = "logit") {
+  glm(as.formula(paste("star ~", paste(terms, collapse = " + "), "+", extra)),
+      data = data, family = binomial(link))
+}
+
+# Average change in the predicted chance of a star when a feature is switched on rather than off.
+# Passing other coefficients recomputes it at the ends of a coefficient's interval.
+average_change <- function(model, terms = main_terms, rows = NULL, beta = coef(model)) {
+  x <- model.matrix(model)
+  if (!is.null(rows)) x <- x[rows, , drop = FALSE]
+  sapply(terms, function(f) {
+    x1 <- x; x1[, f] <- 1
+    x0 <- x; x0[, f] <- 0
+    mean(model$family$linkinv(drop(x1 %*% beta)) - model$family$linkinv(drop(x0 %*% beta)))
+  })
+}
+
+# Tests on the coefficients, with standard errors clustered by country, and one Bonferroni threshold.
+main <- fit_logit()
+main_vcov <- vcovCL(main, cluster = rest$country, type = "HC1")
+coef_se <- sqrt(diag(main_vcov))
+default_se <- sqrt(diag(vcov(main)))
+coef_p <- 2 * pnorm(-abs(coef(main) / coef_se))
+bonferroni <- 0.05 / length(main_terms)
+z_bonferroni <- qnorm(1 - bonferroni / 2)
+clear <- main_terms[coef_p[main_terms] < bonferroni]
+town_p <- coef_p["log_town"]
+
+# Average changes, with intervals recomputed at the ends of each coefficient's Bonferroni interval.
+est <- average_change(main)
+change_at <- function(f, side) {
+  b <- coef(main)
+  b[f] <- b[f] + side * z_bonferroni * coef_se[f]
+  unname(average_change(main, f, beta = b))
+}
+ci_lo <- sapply(main_terms, change_at, side = -1)
+ci_hi <- sapply(main_terms, change_at, side = 1)
+top_change <- average_change(main, rows = rest$price_tier >= 3)
+
+# Raw differences in star rates, with the feature minus without.
+raw <- sapply(main_terms, function(f) mean(rest$star[rest[[f]] == 1]) - mean(rest$star[rest[[f]] == 0]))
+
+# A straight line instead of the S-shaped curve: share of impossible predicted chances.
+lpm <- lm(as.formula(paste("star ~", paste(main_terms, collapse = " + "), "+", controls)), data = rest)
+lpm_outside <- mean(fitted(lpm) < 0 | fitted(lpm) > 1)
+
+# A separate dummy for each price tier: the steps between tiers.
+tier_dummies <- fit_logit(extra = "factor(price_tier) + log_town + baseline")
+tier_steps <- diff(c(0, coef(tier_dummies)[paste0("factor(price_tier)", 2:4)]))
+
+# Ordered logit for 0 to 3 stars: change in the chance of at least one star.
+ordered_fit <- polr(as.formula(paste("stars ~", paste(main_terms, collapse = " + "), "+", controls)),
+                    data = rest, method = "logistic")
+xo <- model.matrix(as.formula(paste("~", paste(main_terms, collapse = " + "), "+", controls)), rest)
+xo <- xo[, names(coef(ordered_fit))]
+ordered_change <- sapply(main_terms, function(f) {
+  x1 <- xo; x1[, f] <- 1
+  x0 <- xo; x0[, f] <- 0
+  mean(plogis(drop(x1 %*% coef(ordered_fit)) - ordered_fit$zeta[1]) -
+         plogis(drop(x0 %*% coef(ordered_fit)) - ordered_fit$zeta[1]))
+})
+
+# Alternative versions, one choice changed at a time.
+listed <- rest[!no_feature_rows, ]
+top <- rest %>% filter(price_tier >= 3)
+checks <- list(
+  list("Probit instead of logit", n_rest, average_change(fit_logit(link = "probit")), est),
+  list("A baseline for each price tier", n_rest, average_change(tier_dummies), est),
+  list("Without town size", n_rest, average_change(fit_logit(extra = "price_tier + baseline")), est),
+  list("Without country baselines", n_rest, average_change(fit_logit(extra = "price_tier + log_town")), est),
+  list("With the three rare features", n_rest, average_change(fit_logit(terms = features)), est),
+  list("Without empty facility lists", nrow(listed), average_change(fit_logit(listed)), est),
+  list("Tiers 3 and 4 only", nrow(top), average_change(fit_logit(top)), top_change),
+  list("Stars counted from 0 to 3", n_rest, ordered_change, est)
+)
+check_rows <- lapply(checks, function(ch) {
+  shift <- abs(100 * (ch[[3]] - ch[[4]]))
+  list(name = ch[[1]], n = ch[[2]], shift = max(shift), feature = tolower(feature_label[main_terms[which.max(shift)]]),
+       kept = sum(sign(ch[[3]][clear]) == sign(est[clear])), values = ch[[3]])
+})
+check_of <- function(name) check_rows[[which(sapply(check_rows, `[[`, "name") == name)]]
+
+# Omitted variable bias for valet parking with only tier 4 left out: short = long + beta2 * delta.
+rest$tier4 <- as.integer(rest$price_tier == 4)
+ovb_short <- coef(lm(star ~ facility_valet_parking, data = rest))[2]
+ovb_long <- coef(lm(star ~ facility_valet_parking + tier4, data = rest))
+t4_valet <- mean(rest$tier4[rest$facility_valet_parking == 1])
+t4_other <- mean(rest$tier4[rest$facility_valet_parking == 0])
+ovb_delta <- t4_valet - t4_other
+
+# Guards: rendering stops if a statement in the text stops being true.
+comfort_terms <- c("facility_air_conditioning", "facility_wheelchair_access", "facility_car_park")
+raw_advantages <- c("facility_valet_parking", "facility_great_view", "facility_garden_or_park",
+                    "facility_notable_sake_list")
+wine <- "facility_interesting_wine_list"
+stopifnot(
+  length(main_terms) == 11,
+  setequal(rare_terms, c("facility_shoes_must_be_removed", "facility_no_alcohol_served",
+                         "facility_bring_your_own_bottle")),
+  length(pooled) == 7,
+  abs(ovb_short - (ovb_long[2] + ovb_long[3] * ovb_delta)) < 1e-10, ovb_long[2] < 0,
+  abs(round(100 * ovb_short, 2) - round(100 * ovb_long[3] * ovb_delta, 2) - round(100 * ovb_long[2], 2)) < 0.015,
+  abs(round(t4_valet, 3) - round(t4_other, 3) - round(ovb_delta, 3)) < 0.0015,
+  setequal(clear, c("facility_terrace", "facility_air_conditioning", "facility_wheelchair_access",
+                    "facility_car_park", "facility_brunch", wine)),
+  all(est[c("facility_terrace", "facility_brunch")] < 0), all(est[comfort_terms] > 0),
+  all(est[c("facility_great_view", "facility_garden_or_park", "facility_valet_parking")] < 0),
+  all((ci_lo > 0 | ci_hi < 0) == (main_terms %in% clear)),
+  names(which.max(abs(est))) == wine,
+  all(raw[raw_advantages] > 0), all(est[raw_advantages] < 0),
+  all(sapply(check_rows, `[[`, "kept") == length(clear)),
+  town_p > 0.05, coef(main)["price_tier"] > max(abs(coef(main)[main_terms])),
+  listed_star > listed_other, lpm_outside > 0.1,
+  all(abs(tier_steps - mean(tier_steps)) < 0.3),
+  tier4_rate("USA") < tier4_rate("Japan"), ac_share("Germany") < ac_share("Japan"),
+  share_in(rest$star, big_city) > share_in(rest$star, village),
+  check_of("Without country baselines")$values["facility_brunch"] < est["facility_brunch"],
+  check_of("Stars counted from 0 to 3")$feature == "valet parking",
+  coef_se[wine] > 1.8 * default_se[wine]
+)
+pp <- function(term) num(abs(100 * est[term]))
+ci <- function(term) paste0(signed(100 * ci_lo[term]), " to ", signed(100 * ci_hi[term]))
+```
+
+# Abstract
+
+Michelin says its inspectors award stars for "the food on the plate" alone: a restaurant's decor, comfort, style of service, and wine list play no part. We test this claim with Michelin's own listings. Our dataset contains every restaurant on the Michelin Guide website on 3 October 2026: `r int(n_raw)` restaurants in `r n_markets` countries and territories. Each record gives the award, a price tier from 1 to 4, the city and country, and the restaurant's facilities, from which we take 11 yes-or-no features such as a terrace, valet parking, and an interesting wine list. A logit model compares the chance of holding a star between restaurants with and without each feature, holding price tier, country, and town size fixed, with a Bonferroni correction for testing 11 features. At the same price in the same country, restaurants with a terrace or brunch are clearly less likely to hold a star, a great view and valet parking lose their raw advantage, and counter dining shows no clear difference. Restaurants with an interesting wine list are `r pp("facility_interesting_wine_list")` percentage points more likely to hold one, by far the largest difference. These results hold under `r number_word(length(check_rows))` other reasonable choices, including probit and ordered logit models. The features on Michelin's pages are therefore linked to stars, but not as a taste for luxury would predict. Because the data are a single snapshot, these links are associations: they cannot show whether a feature helped earn a star, came with the cooking, or followed the star.
+
+# Introduction
+
+Michelin is unusually explicit about what its stars reward. Its page explaining the stars lists five criteria, all about the cooking: ingredient quality, harmony of flavors, mastery of technique, the chef's personality as expressed in the cuisine, and consistency over time. It then rules out everything else. Stars are awarded "for the food on the plate"; a restaurant's style, comfort, and formality "have no bearing on the award"; its style of service, "whether that's counter ordering or carefully choreographed table service", plays no part; and inspectors do not consider the wine list (Michelin Guide, 2025b).
+
+Michelin's website also lets us test this claim. Every restaurant page lists the restaurant's facilities, such as a terrace, a great view, valet parking, air conditioning, counter dining, and an interesting wine list. If stars reflect only the food, these features should be no more and no less common among starred restaurants than among other restaurants at the same price, unless they happen to come with better cooking. If inspectors are swayed by the room, the service, or the cellar, the features should be more common among starred restaurants.
+
+Earlier studies of the guide each looked at a single city. In Paris, a small improvement in a restaurant's surroundings raised its chance of a star (Gergaud et al., 2007). After Michelin arrived in New York, the restaurants it reviewed improved their food and decor and became more likely to invest in their wine lists (Gergaud et al., 2015), so a restaurant's features can follow Michelin's attention as well as precede it. This project tests Michelin's claim across all `r n_markets` markets in the guide at once.
+
+Our research question is: in the October 2026 Michelin Guide, is holding a star associated with the non-food features listed on a restaurant's page, when restaurants are compared within the same price tier and country? For each feature, the null hypothesis is that it makes no difference: at the same price tier, in the same country, and in a town of the same size, restaurants with and without the feature are equally likely to hold a star.
+
+The unit of analysis is a restaurant in the guide, and the outcome is whether it holds at least one star. The features are the 11 facilities that at least 1% of restaurants list, grouped by the part of Michelin's claim they touch: setting (great view, terrace, garden or park), comfort and access (air conditioning, wheelchair access, car park), service (valet parking, counter dining, brunch), and drinks (interesting wine list, notable sake list). We hold three other variables fixed, because each goes with both the features and stars: price tier, country, and town size.
+
+# Data
+
+## Source and Preparation
+
+Our dataset is Michelin My Maps (Ng, 2026), a public copy of every restaurant page on the Michelin Guide website, shared under a license that allows non-commercial use with attribution (CC BY-NC 4.0). We use the copy of 3 October 2026, pinned to that exact version and confirmed with a SHA-256 checksum, a fingerprint that changes if even one bit of the file changes. It covers `r int(n_raw)` restaurants in `r n_markets` countries and territories (Hong Kong, Macau, and Dubai, for example, count as separate markets) and `r int(n_cities)` cities. It is cross-sectional: one snapshot of each restaurant's award and page on that date. Because it contains every restaurant in the guide, it is a census rather than a sample.
+
+We prepared the data in four steps.
+
+1. The award became a yes-or-no outcome: 1 for one, two, or three stars, and 0 for the two unstarred categories, Selected Restaurants (recommended without an award) and Bib Gourmand (Michelin's award for good cooking at moderate prices).
+2. The price, shown as one to four currency symbols, became a price tier from 1 to 4. One restaurant has no price, and we drop it, leaving `r int(n_rest)`.
+3. The facilities entry, a comma-separated list drawn from a fixed set of 14 tags, became 14 yes-or-no features. A page that lists no facilities counts as having none.
+4. Town size became the number of guide restaurants listed in the same city of the same country (`r shared_city_names` city names, Cambridge among them, occur in more than one country).
+
+We do not use the other columns. The inspectors' written review of each restaurant is Michelin's own editorial content, cuisine labels follow different conventions in different countries, the Green Star for sustainability is recorded in only `r green_markets` of the `r n_markets` markets, the pet policy is blank for `r pct(pet_blank, 0)`% of restaurants, and phone numbers, websites, and payment rules are contact details.
+
+## Variables
+
+Table 1 summarizes the variables. Our data cover the whole guide, so we describe them with population formulas. For a yes-or-no variable, the share of yeses is its mean. For a numeric variable $x_1, \dots, x_N$,
+$$\mu = \frac{1}{N}\sum_{i=1}^{N} x_i, \qquad \sigma = \sqrt{\frac{1}{N}\sum_{i=1}^{N}(x_i - \mu)^2}, \qquad g = \frac{\frac{1}{N}\sum_{i=1}^{N}(x_i - \mu)^3}{\sigma^3},$$
+where $\mu$ is the mean, $\sigma$ the standard deviation, and $g$ the skewness, which is 0 for a symmetric distribution and positive when a long tail stretches to the right. A sample would divide by $N - 1$ in $\sigma$ to correct for sampling, but a census has nothing to correct.
+
+The outcome treats one, two, and three stars alike. Michelin's claim concerns whether a restaurant earns a star at all, and `r pct(one_star_share, 0)`% of starred restaurants hold exactly one; counting stars from 0 to 3 instead gives the same answer (Table 4).
+
+Price tier is ordinal: its four categories are ordered, but they are not amounts of money. Michelin labels them by what the meal means to a diner, "On a budget", "A moderate spend", "Special occasion", and "Spare no expense" (Michelin Guide, n.d.), so we read a tier as how expensive a restaurant is for its own market. Figure 1 shows why the tier must be held fixed: the share of restaurants holding a star rises from `r pct(tier_rate[1])`% in tier 1 to `r pct(tier_rate[2])`%, `r pct(tier_rate[3])`%, and `r pct(tier_rate[4])`% in tiers 2 to 4, and many features are more common at higher prices.
+
+```{r tbl-summary}
+count_share <- function(x) paste0(int(sum(x)), " (", pct(mean(x)), "%)")
+left_rows <- c(
+  "*Award*", "Selected Restaurants", "Bib Gourmand", "One star", "Two stars", "Three stars", "Holds a star",
+  "*Price tier*", "Tier 1", "Tier 2", "Tier 3", "Tier 4",
+  "*Town size*", "Mean", "Standard deviation", "Median", "Range", "Skewness"
+)
+left_values <- c(
+  "", count_share(rest$award == "Selected Restaurants"), count_share(rest$award == "Bib Gourmand"),
+  count_share(rest$award == "1 Star"), count_share(rest$award == "2 Stars"),
+  count_share(rest$award == "3 Stars"), count_share(rest$star),
+  "", sapply(1:4, function(t) count_share(rest$price_tier == t)),
+  "", num(town_mean), num(town_sd), as.character(town_median),
+  paste(min(rest$town_size), "to", max(rest$town_size)), num(town_skew, 2)
+)
+right_terms <- c(main_terms, rare_terms)
+right_rows <- c("*Features listed*", unname(feature_label[right_terms]), "", "", "")
+right_values <- c("", unname(sapply(right_terms, function(f) count_share(rest[[f]]))), "", "", "")
+summary_table <- data.frame(left_rows, left_values, right_rows, right_values)
+names(summary_table) <- c("Variable", "Value", "Feature", "Restaurants")
+kable(summary_table, format = "pipe", row.names = FALSE, align = c("l", "r", "l", "r"),
+      caption = paste0("Summary statistics for the ", int(n_rest), " restaurants with a price, counts with shares in ",
+                       "parentheses. The last three features, each listed by fewer than 1% of restaurants, are ",
+                       "left out of the model. No variable has missing values."))
+```
+
+```{r fig-award-mix, fig.width=6.5, fig.height=2.9, fig.cap=paste0("Award mix within each price tier, for all ", int(n_rest), " restaurants with a price. Numbers in parentheses count restaurants, labels inside the bars give shares of 9% or more, and the right column gives the share holding a star.")}
+award_levels <- c("Selected Restaurants", "Bib Gourmand", "1 Star", "2 Stars", "3 Stars")
+award_names <- c("Selected", "Bib Gourmand", "One star", "Two stars", "Three stars")
+award_fill <- setNames(c(gray_fill, teal_fill, blue_fill, "#B9D6F5", "#8DB8E8"), award_names)
+by_tier <- rest %>% group_by(price_tier) %>% summarise(n = n(), rate = mean(star), .groups = "drop")
+segments <- rest %>%
+  count(price_tier, award) %>%
+  group_by(price_tier) %>%
+  mutate(share = n / sum(n)) %>%
+  ungroup() %>%
+  mutate(award = factor(award_names[match(award, award_levels)], levels = award_names), y = 5 - price_tier) %>%
+  arrange(price_tier, award) %>%
+  group_by(price_tier) %>%
+  mutate(right = cumsum(share), left = right - share, mid = (left + right) / 2) %>%
+  ungroup()
+ggplot(segments) +
+  geom_rect(aes(xmin = left, xmax = right, ymin = y - 0.32, ymax = y + 0.32, fill = award),
+            color = "white", linewidth = 0.6) +
+  geom_text(data = filter(segments, share >= 0.09), aes(x = mid, y = y, label = paste0(round(100 * share), "%")),
+            family = "Lato", size = label_size, color = ink) +
+  geom_text(data = by_tier, aes(x = 1.03, y = 5 - price_tier, label = paste0(pct(rate), "% starred")),
+            hjust = 0, family = "Lato", size = label_size, color = blue) +
+  scale_fill_manual(values = award_fill, breaks = award_names) +
+  guides(fill = guide_legend(nrow = 1, override.aes = list(color = NA))) +
+  scale_y_continuous(breaks = 4:1, labels = paste0("Tier ", by_tier$price_tier, "  (", int(by_tier$n), ")"),
+                     expand = expansion(add = c(0.4, 0.5))) +
+  scale_x_continuous(limits = c(0, 1.25), breaks = seq(0, 1, 0.25), labels = paste0(seq(0, 100, 25), "%")) +
+  labs(x = NULL, y = NULL) +
+  theme_report() +
+  theme(panel.grid.major = element_blank(), axis.text.y = element_text(color = ink, hjust = 0, size = 11),
+        legend.position = "top", legend.justification = "left", legend.key.size = unit(0.4, "cm"),
+        legend.margin = margin(0, 0, 0, 0))
+```
+
+Country matters because both stars and features differ between countries. In tier 4, `r pct(tier4_rate("USA"), 0)`% of restaurants in the USA hold a star, against `r pct(tier4_rate("Japan"), 0)`% in Japan, whether because of the restaurants or the guides, and air conditioning appears on `r pct(ac_share("Japan"), 0)`% of Japanese pages but only `r pct(ac_share("Germany"), 0)`% of German ones. If country were ignored, a feature common in a country with many stars would look linked to stars. Seven markets have fewer than 30 restaurants or no star at all, too little to estimate a baseline of their own, so they share one, leaving `r n_groups` country baselines.
+
+Town size measures a restaurant's setting. Our dataset has no population figures, so we count the restaurants the guide lists in the same city, from 1 for a village to `r int(max(rest$town_size))` for `r largest_city`. It is a rough measure, but it separates villages from dining capitals. Among restaurants that are the only listed restaurant in their town, `r pct(share_in(rest$facility_car_park, village), 0)`% list a car park and `r pct(share_in(rest$facility_counter_dining, village), 0)`% counter dining, against `r pct(share_in(rest$facility_car_park, big_city), 0)`% and `r pct(share_in(rest$facility_counter_dining, big_city), 0)`% in cities with 100 or more listed restaurants, and stars are more common in the big cities (`r pct(share_in(rest$star, big_city), 0)`% against `r pct(share_in(rest$star, village), 0)`%). Town size is right-skewed: half of the restaurants are in towns with `r town_median` or fewer listed restaurants, but a few dining capitals have hundreds, which pulls the mean up to `r num(town_mean)` and gives $g = `r num(town_skew, 2)`$. Taking base-10 logarithms turns each tenfold increase into one step and brings the skewness down to `r num(log_town_skew, 2)`, so the model uses $\log_{10}$ of town size.
+
+## Sources of Bias
+
+Because our data are a census of the guide on one date, the biases that come from sampling do not arise. There is no sampling error, no sampling frame that could leave restaurants out (undercoverage), and no repeated rounds from which restaurants could drop out (attrition). Four other biases could still affect the results.
+
+Selection bias arises when the rule that decides who is included favors some units. The guide lists only restaurants its inspectors recommend, so our unstarred restaurants are all recommended ones. Suppose inspectors sometimes recommended an unstarred restaurant partly for its view. The guide would then hold more unstarred restaurants with views than it otherwise would, and views would look linked to fewer stars even if the stars themselves ignored views. Michelin says it judges the unstarred restaurants it lists by the same criteria as starred ones (Koh, 2017), which would rule this out, but our data cannot check it.
+
+Non-response bias arises when units fail to provide information. In our data, `r int(sum(no_feature_rows))` pages (`r pct(mean(no_feature_rows))`%) list no facilities at all, which may mean that the restaurant has none or that the information is missing. We count them as having none, and leaving them out changes no estimate by more than `r num(check_of("Without empty facility lists")$shift)` points (Table 4).
+
+Observer bias arises when whoever records the data lets their expectations shape the record. Michelin both awards the stars and writes each page, so it could describe starred restaurants more fully. Starred restaurants' pages do list more features, `r num(listed_star)` on average against `r num(listed_other)`, although starred restaurants may simply offer more. Fuller pages would make every feature look more common among starred restaurants, so this bias could inflate the features that go with more stars, but it cannot produce those that go with fewer.
+
+Confirmation and reporting biases are our own risks: reading the results to fit what we expect, or reporting only the striking ones. We test every feature listed by at least 1% of restaurants and report every result, including those that show no clear difference, and every alternative choice we tried (Table 4).
+
+# Methodology
+
+## Why Raw Comparisons Mislead
+
+The simplest comparison splits the restaurants by whether their page lists a feature and compares the shares that hold a star. Restaurants with valet parking hold a star `r num(100 * ovb_short)` percentage points more often than those without. But valet parking is far more common at higher prices: `r pct(t4_valet, 0)`% of restaurants with valet parking are in tier 4, against `r pct(t4_other, 0)`% of the rest, and tier 4 restaurants hold stars far more often. The raw difference mixes the two.
+
+The omitted variable bias formula separates them. Suppose $Y = \beta_0 + \beta_1 X + \beta_2 Z + \varepsilon$, where $Y$ is 1 for a star, $X$ is 1 for valet parking, $Z$ is 1 for tier 4, and $\varepsilon$ is everything else. Comparing restaurants by $X$ alone gives the regression slope $b = \text{Cov}(X, Y)/\text{Var}(X)$. Substituting the equation for $Y$, with $X$ unrelated to $\varepsilon$,
+$$b = \beta_1 + \beta_2\,\delta, \qquad \delta = \frac{\text{Cov}(X, Z)}{\text{Var}(X)} = `r num(t4_valet, 3)` - `r num(t4_other, 3)` = `r num(ovb_delta, 3)`,$$
+because for two yes-or-no variables $\delta$ is simply the difference in tier 4 shares. The term $\beta_2\delta$ is the omitted variable bias. In our data $\beta_2 = `r num(100 * ovb_long[3])`$ points, so
+$$`r num(100 * ovb_short, 2)` = \beta_1 + `r num(100 * ovb_long[3], 2)` \times `r num(ovb_delta, 3)` = \beta_1 + `r num(100 * ovb_long[3] * ovb_delta, 2)`, \qquad \text{so } \beta_1 = `r num(100 * ovb_long[2], 2)`.$$
+At the same tier, valet parking goes with slightly fewer stars; the raw advantage came from price. Country and town size can distort comparisons in the same way, so our model holds all three fixed at once.
+
+## The Model
+
+A straight line, the linear probability model, suits a yes-or-no outcome only when chances are moderate. Ours range from `r pct(tier_rate[1])`% in tier 1 to `r pct(tier_rate[4])`% in tier 4, and a straight line fitted to our data predicts a chance below 0 or above 1 for `r pct(lpm_outside, 0)`% of restaurants. We therefore use a logit model, which passes a weighted sum $z_i$ of the variables through an S-shaped curve that always stays between 0 and 1:
+$$P(Y_i = 1) = \Lambda(z_i) = \frac{e^{z_i}}{1 + e^{z_i}}, \qquad z_i = \beta_0 + \sum_{k=1}^{11}\beta_k X_{ki} + \gamma\,T_i + \lambda \log_{10} S_i + \sum_{c}\alpha_c D_{ci},$$
+where $Y_i$ is 1 if restaurant $i$ holds a star, $X_{ki}$ is 1 if its page lists feature $k$, $T_i$ is its price tier, $S_i$ is its town size, and $D_{ci}$ is 1 if it is in country $c$. R estimates the coefficients by maximum likelihood, choosing the values that make the observed pattern of stars most probable.
+
+Price tier enters as one number from 1 to 4, so each step up in tier adds the same amount to $z_i$. Giving each tier its own baseline instead shows nearly equal steps and changes no estimate by more than `r num(check_of("A baseline for each price tier")$shift)` points (Table 4).
+
+Country enters through dummy variables. Each $D_{ci}$ is 1 for restaurants in country $c$ and 0 otherwise, so $\alpha_c$ shifts the baseline for that country, and each feature's coefficient is estimated from differences between restaurants in the same country. One country must be left out as the reference. Every restaurant is in exactly one country, so the country dummies always add up to 1, exactly like the constant $\beta_0$, and with all of them included the model could not tell their effects from the constant's. This is perfect multicollinearity. With one country left out, $\beta_0$ belongs to the reference country, and each $\alpha_c$ says how far country $c$ differs from it.
+
+Logit coefficients are not percentage points: the same change in $z_i$ moves the chance a lot in the middle of the S-curve and hardly at all near 0. For each feature we therefore report the average change in the predicted chance of a star,
+$$A_k = \frac{1}{N}\sum_{i=1}^{N}\left[\Lambda\left(z_i \text{ with } X_{ki} = 1\right) - \Lambda\left(z_i \text{ with } X_{ki} = 0\right)\right],$$
+which predicts each restaurant's chance twice, with the feature switched on and then off, and averages the gaps. $A_k$ has the same sign as $\beta_k$ and is zero exactly when $\beta_k$ is, so we test the coefficients and use $A_k$ to express their size.
+
+## Assumptions
+
+Table 2 checks the assumptions behind the model. Two of the seven assumptions of linear regression, equal error variances and normally distributed errors, do not apply to a logit: it models the chance of a yes-or-no outcome directly, and its tests rest on the central limit theorem rather than on normal errors.
+
+| Assumption and what it requires | In our model | What we do |
+|:--------------------------------------|:--------------------------------|:------------------------------|
+| Correct shape: the S-curve fits the data | Cannot be tested directly | Check that a probit curve gives the same results (Table 4) |
+| Independence: different restaurants' outcomes are unrelated | Fails within countries | Clustered standard errors |
+| No perfect multicollinearity: no variable is an exact combination of others | Holds once one country is left out | Nothing needed |
+| Exogeneity: nothing left out moves with both a feature and stars | Fails: the cooking is not measured, and a star may change a restaurant | Read every estimate as an association |
+
+Table: Assumptions behind the logit model.
+
+Exogeneity matters most, and no method can fully secure it here. Our data do not record the quality of the cooking; the star is Michelin's own measure of it. Holding the price tier fixed compares restaurants that charge alike, which is the closest our data come to comparing restaurants that aim at the same level of cooking. Timing is a second threat. Our data are cross-sectional, so they cannot show whether a feature came before a star or after it; a panel that follows the same restaurants over several years could. Each estimate is therefore an association: an exact description of how the chance of a star differs with a feature in this guide, not the effect of adding the feature.
+
+## Uncertainty and Tests
+
+Our data cover the whole guide, so each estimate describes this guide exactly. Our question, though, is about the process behind the guide, and each award involves some luck: which dishes the inspectors tasted, which nights they visited, a close call between two restaurants. If the guide were compiled again under the same conditions, the estimates would come out slightly different, and the standard error (SE) measures by how much.
+
+R's default standard errors treat every restaurant's outcome as independent of every other's. The country baselines absorb each country's overall star rate, but restaurants in the same country also share things the model does not measure, such as the star meetings and local editors that decide their stars (Michelin Guide, 2025a), local habits in listing facilities, and a food culture, so their outcomes can stay linked. We therefore use clustered standard errors, which treat each of the `r n_clusters` countries, rather than each restaurant, as an independent unit of information. Clustering changes the standard errors, never the estimates. The clustered standard error of the wine list's coefficient is `r num(coef_se[wine], 3)`, about twice the default of `r num(default_se[wine], 3)`, so the default would have made us far too confident.
+
+For each feature we test $H_0\colon \beta_k = 0$ with $z = \hat{\beta}_k/\text{SE}(\hat{\beta}_k)$; R reports $\hat{\beta}_k$, its clustered standard error, and the p-value. If $H_0$ is true, the central limit theorem makes $z$ approximately standard normal, so the p-value, the probability of a $z$ at least as far from 0 as ours, is $2\left(1 - \Phi(|z|)\right)$, where $\Phi$ is the standard normal cumulative distribution function.
+
+Because we test 11 features, we use one strict threshold. A Type I error rejects a null hypothesis that is true. Testing each feature at the usual 5% level, the probability of at least one Type I error among 11 true null hypotheses would be $1 - 0.95^{11} = `r pct(1 - 0.95^11, 0)`\%$ for independent tests. For any tests, $P(\text{at least one Type I error}) \le \sum_k P(\text{Type I error on } k) = 11\alpha$, so testing each feature at $\alpha = 0.05/11 = `r num(bonferroni, 4)`$ keeps that probability at or below 5%. This is the Bonferroni correction. We call a difference clear only when its p-value is below `r num(bonferroni, 4)`, which is the same as its interval $\hat{\beta}_k \pm `r num(z_bonferroni, 2)`\,\text{SE}$ excluding zero. Recomputing $A_k$ at the two ends of that interval gives the intervals in Figure 2.
+
+# Analysis
+
+## The Main Result
+
+Figure 2 compares, for each feature, the raw difference in star rates (hollow circles) with the model's average change $\hat{A}_k$ and its interval (filled circles). Blue marks a clear difference toward more stars, coral a clear difference toward fewer, and gray a difference that is not clear. Table 3 reports the coefficients and tests behind them.
+
+The gap between a hollow and a filled circle is the distortion the model removes. Valet parking, a great view, a garden, and a sake list all look like advantages in the raw data, because they are more common at higher prices, but at the same price in the same country none of them goes with more stars.
+
+Read against Michelin's claim, the estimates fall into four groups.
+
+- Setting: a terrace goes clearly with fewer stars (`r pp("facility_terrace")` points); a great view and a garden point the same way without being clear.
+- Comfort and access: all three go clearly with slightly more stars, from `r pp("facility_wheelchair_access")` points for wheelchair access to `r pp("facility_air_conditioning")` for air conditioning.
+- Service: brunch goes clearly with fewer stars (`r pp("facility_brunch")` points), and valet parking points the same way without being clear; counter dining shows no clear difference (interval `r ci("facility_counter_dining")` points), just as Michelin says of the style of service.
+- Drinks: an interesting wine list goes with a chance of a star `r pp("facility_interesting_wine_list")` points higher, by far the largest difference; the sake list shows none.
+
+```{r fig-differences, fig.width=6.5, fig.height=3.3, fig.cap=paste0("Difference in the chance of holding a star, with the feature minus without, for the ", int(n_rest), " restaurants with a price. Hollow circles: raw difference in star rates. Filled circles and numbers: the logit model's average change, holding price tier, country, and town size fixed, with its interval at the Bonferroni level.")}
+fig_data <- tibble(term = main_terms) %>%
+  mutate(
+    label = feature_label[term],
+    group = factor(feature_group[term], levels = c("Setting", "Comfort and access", "Service", "Drinks")),
+    raw = 100 * raw[term],
+    est = 100 * est[term],
+    lo = 100 * ci_lo[term],
+    hi = 100 * ci_hi[term],
+    verdict = case_when(term %in% clear & est > 0 ~ "Higher", term %in% clear & est < 0 ~ "Lower", TRUE ~ "Unclear")
+  ) %>%
+  group_by(group) %>%
+  mutate(label = reorder(label, est)) %>%
+  ungroup()
+raw_lab <- "Raw difference"
+adj_lab <- "Average change in the model"
+ggplot(fig_data, aes(y = label)) +
+  geom_vline(xintercept = 0, color = rule, linewidth = 0.7) +
+  geom_segment(aes(x = raw, xend = est, yend = label), color = rule, linewidth = 0.6) +
+  geom_point(aes(x = raw, shape = raw_lab), color = gray, fill = "white", size = 2.3, stroke = 0.7) +
+  geom_errorbar(aes(xmin = lo, xmax = hi, color = verdict), width = 0.25, linewidth = 0.6, orientation = "y") +
+  geom_point(aes(x = est, color = verdict, shape = adj_lab), size = 2.5) +
+  geom_text(aes(x = 47, label = signed(est), color = verdict), hjust = 1, family = "Lato", size = label_size) +
+  facet_grid(group ~ ., scales = "free_y", space = "free_y") +
+  scale_shape_manual(values = setNames(c(21, 16), c(raw_lab, adj_lab)), breaks = c(raw_lab, adj_lab)) +
+  scale_color_manual(values = c(Higher = blue, Lower = coral, Unclear = gray), guide = "none") +
+  guides(shape = guide_legend(override.aes = list(color = c(gray, ink)))) +
+  scale_x_continuous(limits = c(-20, 47), breaks = seq(-20, 40, 10),
+                     labels = function(x) ifelse(x == 0, "0", sprintf("%+d", x))) +
+  labs(x = "Difference in the chance of a star (percentage points)", y = NULL) +
+  theme_report() +
+  theme(legend.position = "top", legend.justification = "left", legend.margin = margin(0, 0, 0, 0),
+        strip.text.y = element_text(angle = 0, hjust = 0), panel.spacing.y = unit(0.7, "lines"),
+        panel.grid.major.y = element_blank())
+```
+
+```{r tbl-results}
+# Coefficients in the feature order of Figure 2, then price tier and town size.
+coef_terms <- c(main_terms, "price_tier", "log_town")
+results_table <- data.frame(
+  v = c(unname(feature_label[main_terms]), "Price tier (one step)", "Town size ($\\log_{10}$)"),
+  b = signed(coef(main)[coef_terms], 2),
+  s = num(coef_se[coef_terms], 2),
+  p = fmt_p(coef_p[coef_terms]),
+  r = c(ifelse(main_terms %in% clear, "Yes", "No"), "", "")
+)
+names(results_table) <- c("Variable", "Coefficient", "Standard error", "p-value", "Clear")
+results_kable <- kable(results_table, format = "pipe", row.names = FALSE, align = c("l", "r", "r", "r", "c"),
+                       caption = paste0("Logit coefficients for the ", int(n_rest), " restaurants with a price, with ",
+                                        "standard errors clustered by country; the model also holds ", n_groups,
+                                        " country baselines fixed. Clear: p-value below the Bonferroni level, ",
+                                        num(bonferroni, 4), "."))
+with_widths(results_kable, c(34, 17, 18, 14, 17))
+```
+
+`r capitalize(number_word(length(clear)))` of the 11 features differ clearly: `r and_list(paste0(ifelse(clear == wine, "the ", ""), tolower(feature_label[clear])))`. Because stars are rare in tiers 1 and 2, the same coefficients mean larger changes among expensive restaurants: averaged over tiers 3 and 4 alone, the wine list goes with `r signed(100 * top_change["facility_interesting_wine_list"])` points and brunch with `r signed(100 * top_change["facility_brunch"])`. Of the variables held fixed, price tier has by far the largest coefficient, and town size shows no clear association with stars (p-value `r fmt_p(town_p)`).
+
+## Other Reasonable Choices
+
+Each choice above was made for a stated reason, but several have reasonable alternatives. Table 4 makes one alternative choice at a time and shows that none changes the conclusions. The probit model replaces the logit's S-curve with that of the normal distribution, $\Phi(z_i)$. The ordered logit extends the logit to ranked outcomes, here 0, 1, 2, or 3 stars, and we compare its change in the chance of at least one star.
+
+```{r tbl-checks}
+checks_table <- data.frame(
+  Check = sapply(check_rows, `[[`, "name"),
+  Restaurants = int(sapply(check_rows, `[[`, "n")),
+  `Largest change (points)` = paste0(num(sapply(check_rows, `[[`, "shift")), " (", sapply(check_rows, `[[`, "feature"), ")"),
+  `Same direction` = paste(sapply(check_rows, `[[`, "kept"), "of", length(clear)),
+  check.names = FALSE
+)
+kable(checks_table, format = "pipe", row.names = FALSE, align = c("l", "r", "r", "r"),
+      caption = paste0("Other reasonable choices, one at a time. Largest change: the biggest gap, in points, between ",
+                       "any of the 11 average changes and the main estimate (for tiers 3 and 4, the main model's ",
+                       "averages over the same restaurants). Same direction: among the ", length(clear),
+                       " clear features."))
+```
+
+All `r number_word(length(clear))` clear differences keep their direction under every choice, and most estimates barely move. The two largest changes have clear reasons. Without country baselines, brunch's difference grows to `r signed(100 * check_of("Without country baselines")$values["facility_brunch"])` points: most restaurants that list brunch are in the USA, where fewer restaurants hold stars at every tier, so ignoring country blames brunch for the country. Counting stars from 0 to 3 moves valet parking to `r signed(100 * check_of("Stars counted from 0 to 3")$values["facility_valet_parking"])` points, because valet parking is more common at two- and three-star restaurants, and the ordered logit uses one coefficient for every step up in stars.
+
+## What the Results Can and Cannot Show
+
+Four explanations could produce these associations, and only the first contradicts Michelin's claim: inspectors reward or penalize the feature itself; the feature comes with the kind of cooking that earns stars; the star came first and changed the restaurant; or the way the guide is compiled, through the selection and observer biases described in the Data section.
+
+The pattern narrows them down. A star can change only what a restaurant can change: a newly starred restaurant can expand its wine list or stop serving brunch, but it cannot gain or lose a view or a garden, and rarely a terrace, without moving. Timing could therefore contribute to the wine list and brunch results, but not to the lower chance that goes with a terrace. Observer bias cannot produce a lower chance either, and a lower chance for a terrace, with a great view pointing the same way, is the opposite of what a taste for luxury would produce. The wine list, the largest difference, is the one result that every explanation could produce. Michelin itself says that restaurants serious about their food usually keep an interesting wine list (Michelin Guide, 2025b), and New York restaurants invested in their wine lists after Michelin arrived (Gergaud et al., 2015).
+
+# Conclusion
+
+At the same price tier in the same country, the non-food features on a Michelin page go with clear differences in the chance of holding a star: `r number_word(length(clear))` of the 11 features differ clearly at the strict Bonferroni level. The direction of the differences matters as much as their size. If stars rewarded luxury, scenic settings and attentive service would go with more stars. Instead, a terrace and brunch go clearly with fewer, and a great view and valet parking, which look like advantages in the raw data only because they are more common at higher prices, show no advantage once price is held fixed. Counter dining, the most direct test of Michelin's statement about service, shows no clear difference. The features that go with more stars are everyday comforts, with small differences, and one large exception, the interesting wine list. The comfort results agree with the Paris finding that better surroundings raise the chance of a star (Gergaud et al., 2007); the setting results do not.
+
+These are associations. The data are one snapshot with no direct measure of the cooking, so they cannot say whether a feature helped earn a star, came with the cooking, or followed the star, although timing can be ruled out for the setting results. The price tier is also coarse, so restaurants in the same tier can still charge quite different amounts.
+
+Three extensions would sharpen the answer. A panel that follows the same restaurants across yearly snapshots would show whether features change before or after a star. Menu prices would replace the four price tiers. And repeating the comparison country by country would test Michelin's further claim that a star "must hold the same weight, regardless of the location" (Michelin Guide, 2025b).
+
+# References
+
+Gergaud, O., Montano Guzman, L., & Verardi, V. (2007). Stardust over Paris gastronomic restaurants. *Journal of Wine Economics*, *2*(1), 24–39. https://doi.org/10.1017/S1931436100000274
+
+Gergaud, O., Storchmann, K., & Verardi, V. (2015). Expert opinion and product quality: Evidence from New York City restaurants. *Economic Inquiry*, *53*(2), 812–835. https://doi.org/10.1111/ecin.12178
+
+Koh, M. (2017, September 19). *What it means to be a Michelin-recommended restaurant*. Michelin Guide. https://guide.michelin.com/en/article/features/what-it-means-to-be-a-michelin-recommended-restaurant
+
+Michelin Guide. (n.d.). *MICHELIN restaurants*. Retrieved November 17, 2026, from https://guide.michelin.com/en/restaurants
+
+Michelin Guide. (2025a, June 25). *Everything you want to know about the MICHELIN Guide inspectors*. https://guide.michelin.com/us/en/article/features/everything-you-want-to-know-about-the-michelin-guide-inspectors
+
+Michelin Guide. (2025b, November 12). *What is a MICHELIN Star?* https://guide.michelin.com/en/article/features/what-is-a-michelin-star
+
+Ng, J. (2026). *Michelin My Maps* (Version eb73b9b) [Data set]. GitHub. https://github.com/ngshiheng/michelin-my-maps
