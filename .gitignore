@@ -1,0 +1,13 @@
+# The build downloads and rebuilds the data, so they are never committed.
+/data/
+# Scratch space for slides/export.R.
+/temp/
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.DS_Store
+# Leftovers if a report render stops early.
+/report/*.tex
+/report/*.log
+/report/report_files/
