@@ -2,8 +2,7 @@
 
 # Only the Plate?
 
-**Do Michelin stars reward only the food?**<br>
-A test of Michelin's own claim on 19,720 restaurants in 53 countries and territories.
+Testing Michelin's claim with its own restaurant pages
 
 [![R 4.6](https://img.shields.io/badge/R-4.6-2B6CB0?style=flat-square&logo=r&logoColor=white)](report/report.Rmd)
 [![Python 3.14](https://img.shields.io/badge/Python-3.14-2B6CB0?style=flat-square&logo=python&logoColor=white)](src/data)
@@ -11,9 +10,9 @@ A test of Michelin's own claim on 19,720 restaurants in 53 countries and territo
 [![Code: MIT](https://img.shields.io/badge/code-MIT-1D7A74?style=flat-square)](LICENSE)
 [![Report and slides: CC BY 4.0](https://img.shields.io/badge/report%20%26%20slides-CC%20BY%204.0-1D7A74?style=flat-square)](LICENSE-CC-BY-4.0)
 
-**[Read the report](report/report.pdf)** &nbsp;·&nbsp; **[Flip through the slides](slides/slides.pdf)** &nbsp;·&nbsp; **[Rebuild it](#rebuild-everything)**
+**[Read the report](report/report.pdf)** &nbsp;·&nbsp; **[See the slides](slides/slides.pdf)** &nbsp;·&nbsp; **[Rebuild it](#rebuild-everything)**
 
-<a href="slides/slides.pdf"><img src="assets/slide-01.png" width="100%" alt="Title slide: Only the Plate? Testing Michelin's claim with its own restaurant pages"></a>
+<img src="assets/banner.png" width="100%" alt="Do stars reward only the food? At the same price, country, and town size, an interesting wine list goes with a 10.3 percentage point higher chance of a star, air conditioning 3.2, a car park 2.0, and wheelchair access 1.7; a terrace goes with a 2.8 point lower chance and brunch 8.5. Five other features show no clear difference.">
 
 </div>
 
@@ -21,9 +20,11 @@ A test of Michelin's own claim on 19,720 restaurants in 53 countries and territo
 
 Michelin says it awards stars for the food alone. Its own website lists each restaurant's facilities, such as a terrace, valet parking, or an interesting wine list, so the claim can be tested with Michelin's own data. Comparing restaurants at the same price tier, in the same country, and in towns of the same size, 6 of the 11 common features go clearly with a higher or lower chance of a star. The pattern is not a taste for luxury: a great view and valet parking lose their raw advantage, a terrace and brunch go with fewer stars, and the one large difference is the interesting wine list.
 
-| Restaurants | Countries and territories | Hold a star | Features tested | Differ clearly | Other choices checked |
+The data are one snapshot of the guide, so these are associations. They cannot show whether a feature helped earn a star, came with the cooking, or followed the star.
+
+| Restaurants | Countries and territories | Hold a star | Features tested | Differ clearly | Robustness checks |
 |:-:|:-:|:-:|:-:|:-:|:-:|
-| **19,720** | **53** | **3,880** (19.7%) | **11** | **6** | **8** |
+| **19,720** | **53** | **3,880** | **11** | **6** | **8** |
 
 ## The question
 
@@ -41,13 +42,13 @@ This project asks:
 
 The raw data already pose a puzzle: restaurants with an interesting wine list are far more likely to hold a star.
 
-![The puzzle: 48.7% of restaurants with an interesting wine list hold a star, against 13.3% without](assets/slide-05.png)
+<p align="center"><img src="assets/puzzle.png" width="640" alt="Share holding a star: 48.7% of restaurants with an interesting wine list, 13.3% without one, a gap of 35.4 percentage points"></p>
 
 ## The answer
 
-![Raw differences and average changes for the 11 features](assets/differences.png)
+<p align="center"><img src="assets/differences.png" width="100%" alt="Raw differences and average changes in the chance of a star for the 11 features, grouped into setting, comfort and access, service, and drinks"></p>
 
-<p align="center"><sub>Open circles: the raw difference in the chance of a star, with the feature minus without. Dots: the average change at the same price tier, in the same country, and in a town of the same size, with Bonferroni intervals. Blue is clearly higher, coral clearly lower, and gray not clear.</sub></p>
+Open circles show the raw difference in the chance of a star, with the feature minus without. Dots show the average change at the same price tier, in the same country, and in a town of the same size, and their bars are Bonferroni intervals. Blue is clearly higher, coral clearly lower, and gray not clear.
 
 - An interesting wine list goes with a 10.3 percentage point higher chance of a star, by far the largest difference. Before holding anything fixed, the gap is 35.4 points.
 - Everyday comforts go with slightly more stars: air conditioning (+3.2 points), a car park (+2.0), and wheelchair access (+1.7).
@@ -70,18 +71,18 @@ Price goes with both the features and the stars. Two thirds of the most expensiv
 
 So any feature that is common at high prices looks linked to stars. Valet parking shows how much this matters. Restaurants with valet parking are 15.95 percentage points more likely to hold a star, but 48% of them are in tier 4, against 19% of other restaurants. A straight-line comparison that holds only tier 4 fixed splits the raw gap into two parts: the gap within the same tier, and the part that comes from price, the omitted variable bias.
 
-![Omitted variable bias for valet parking: the raw gap of 15.95 points equals −1.30 points at the same tier plus 58.47 × 0.295 from price](assets/slide-17.png)
+<p align="center"><img src="assets/price-bias.png" width="640" alt="Omitted variable bias for valet parking: the raw gap of 15.95 points equals −1.30 points at the same tier plus 58.47 × 0.295, or 17.25 points, from price"></p>
 
 ## Data
 
-| | |
+| Item | Details |
 |---|---|
 | Source | Michelin My Maps (Ng, 2026), a public copy of every restaurant page on the Michelin Guide website |
 | Version | 3 October 2026 (commit `eb73b9b`), checked with a SHA-256 checksum |
 | Coverage | A census of the guide on that date: 19,721 restaurants in 53 countries and territories, of which 19,720 have a price |
 | Outcome | Holds at least one star: 3,880 restaurants (19.7%) |
 | Features | The 11 facility tags listed by at least 1% of restaurants |
-| Held fixed | Price tier (1 to 4), country, and town size |
+| Held&nbsp;fixed | Price tier (1 to 4), country, and town size |
 
 | Award | Restaurants |
 |---|--:|
@@ -108,15 +109,15 @@ The other columns stay out: the inspectors' written reviews are Michelin's own e
 
 ### One model holds three variables fixed
 
-![The logit model: the chance of a star as an S-curve of the features, price tier, town size, and a country baseline](assets/slide-20.png)
+<p align="center"><img src="assets/model.png" width="640" alt="The logit model: the chance of a star is an S-curve of a weighted sum of the 11 features, the price tier, the log of town size, and a baseline for each country"></p>
 
 A logit model links each restaurant's chance of a star to its 11 features, its price tier, its town size, and a baseline for its country. The S-shaped curve keeps every predicted chance between 0 and 1. A straight line would not: it predicts a chance below 0 for 25% of restaurants, down to −0.43. Markets with fewer than 30 restaurants or no star share one baseline, which leaves 47 baselines and 60 coefficients, fitted by maximum likelihood.
 
 Each feature's result is its average change: the model predicts every restaurant's chance with the feature switched on and off, and the difference, averaged over all restaurants, is reported in percentage points.
 
-### Uncertainty is counted by country
+### Standard errors are clustered by country
 
-![Clustering by country raises the wine list's standard error from 0.057 to 0.117](assets/slide-24.png)
+<p align="center"><img src="assets/clustering.png" width="640" alt="The wine list's standard error is 0.057 if every restaurant were independent and 0.117 when allowing for links within each country; clustering widens 10 of the 11 standard errors"></p>
 
 The data cover the whole guide, so there is no sampling error. Each award still involves luck, such as which nights the inspectors visited, and a standard error measures how much the estimates would move if the guide were compiled again. Default standard errors treat every restaurant as independent. Restaurants in the same country are not: they share the star meetings and local editors that decide their stars (Michelin Guide, 2025a), local habits in listing facilities, and a food culture. Standard errors clustered by country count 53 independent units instead of 19,720. Clustering roughly doubles the wine list's standard error and widens 10 of the 11.
 
@@ -135,21 +136,21 @@ Testing 11 features at the usual 5% level would give a 43% chance of at least on
 
 ## Results in full
 
-Changes are in percentage points. The raw gap compares restaurants with and without each feature. The average change holds price tier, country, and town size fixed. A result is clear when p < 0.0045.
+Changes are in percentage points. The raw gap compares restaurants with and without each feature. The average change holds price tier, country, and town size fixed. A result is clear when p < 0.0045, shown in bold.
 
-| Group | Feature | Listed by | Raw gap | Average change | Bonferroni interval | p | Result |
-|---|---|--:|--:|--:|--:|--:|---|
-| Setting | Great view | 9.5% | +10.4 | −1.7 | −3.5 to +0.2 | 0.013 | Not clear |
-|  | Terrace | 43.3% | −9.1 | −2.8 | −5.4 to −0.1 | 0.003 | Clearly lower |
-|  | Garden or park | 7.8% | +11.3 | −1.4 | −3.4 to +0.8 | 0.066 | Not clear |
-| Comfort and access | Air conditioning | 66.6% | +10.0 | +3.2 | +1.3 to +5.2 | < 0.001 | Clearly higher |
-|  | Wheelchair access | 30.3% | +8.5 | +1.7 | +0.0 to +3.4 | 0.004 | Clearly higher |
-|  | Car park | 30.5% | +8.4 | +2.0 | +0.1 to +3.9 | 0.002 | Clearly higher |
-| Service | Valet parking | 5.8% | +15.9 | −2.5 | −5.1 to +0.4 | 0.015 | Not clear |
-|  | Counter dining | 14.0% | +7.5 | +0.2 | −2.6 to +3.3 | 0.821 | Not clear |
-|  | Brunch | 2.1% | −14.1 | −8.5 | −12.6 to −3.3 | < 0.001 | Clearly lower |
-| Drinks | Interesting wine list | 18.0% | +35.4 | +10.3 | +7.0 to +13.9 | < 0.001 | Clearly higher |
-|  | Notable sake list | 1.5% | +20.0 | −0.7 | −5.2 to +4.3 | 0.667 | Not clear |
+| Feature | Listed by | Raw gap | Average change | Bonferroni interval | p | Result |
+|---|--:|--:|--:|--:|--:|---|
+| Great&nbsp;view | 9.5% | +10.4 | −1.7 | −3.5&nbsp;to&nbsp;+0.2 | 0.013 | Not&nbsp;clear |
+| Terrace | 43.3% | −9.1 | **−2.8** | −5.4&nbsp;to&nbsp;−0.1 | 0.003 | **Clearly&nbsp;lower** |
+| Garden&nbsp;or&nbsp;park | 7.8% | +11.3 | −1.4 | −3.4&nbsp;to&nbsp;+0.8 | 0.066 | Not&nbsp;clear |
+| Air&nbsp;conditioning | 66.6% | +10.0 | **+3.2** | +1.3&nbsp;to&nbsp;+5.2 | &lt;&nbsp;0.001 | **Clearly&nbsp;higher** |
+| Wheelchair&nbsp;access | 30.3% | +8.5 | **+1.7** | +0.0&nbsp;to&nbsp;+3.4 | 0.004 | **Clearly&nbsp;higher** |
+| Car&nbsp;park | 30.5% | +8.4 | **+2.0** | +0.1&nbsp;to&nbsp;+3.9 | 0.002 | **Clearly&nbsp;higher** |
+| Valet&nbsp;parking | 5.8% | +15.9 | −2.5 | −5.1&nbsp;to&nbsp;+0.4 | 0.015 | Not&nbsp;clear |
+| Counter&nbsp;dining | 14.0% | +7.5 | +0.2 | −2.6&nbsp;to&nbsp;+3.3 | 0.821 | Not&nbsp;clear |
+| Brunch | 2.1% | −14.1 | **−8.5** | −12.6&nbsp;to&nbsp;−3.3 | &lt;&nbsp;0.001 | **Clearly&nbsp;lower** |
+| Interesting&nbsp;wine&nbsp;list | 18.0% | +35.4 | **+10.3** | +7.0&nbsp;to&nbsp;+13.9 | &lt;&nbsp;0.001 | **Clearly&nbsp;higher** |
+| Notable&nbsp;sake&nbsp;list | 1.5% | +20.0 | −0.7 | −5.2&nbsp;to&nbsp;+4.3 | 0.667 | Not&nbsp;clear |
 
 Holding price, country, and town size fixed shrinks all 11 gaps. The 4 features whose sign flips are all among the 5 that are not clear.
 
@@ -190,7 +191,7 @@ The wine list, the largest difference, is the one result every explanation could
 
 ## Rebuild everything
 
-Every number, table, and figure rebuilds from the raw data with one command. The build downloads the pinned CSV and checks its SHA-256, cleans it with Polars, renders the report in R, exports the report's numbers and figures for the slides, and compiles the slides with Typst. The report stops rendering if a sentence in it stops matching the data, and the slides take every number from the report's own code, so the two cannot disagree.
+Every number, table, and figure in the report and slides rebuilds from the raw data with one command. The build downloads the pinned CSV and checks its SHA-256, cleans it with Polars, renders the report in R, exports the report's numbers and figures for the slides, and compiles the slides with Typst. The report stops rendering if a sentence in it stops matching the data, and the slides take every number from the report's own code, so the two cannot disagree. Once the tools are installed, it takes about half a minute on a laptop.
 
 ```bash
 git clone https://github.com/devansh-lodha/only-the-plate.git
@@ -218,15 +219,14 @@ Install the R packages with `install.packages(c("nanoparquet", "dplyr", "ggplot2
 | `make clean` | Removes the downloaded data and scratch files |
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#DCEBFB", "primaryBorderColor": "#2B6CB0", "primaryTextColor": "#1E293B", "lineColor": "#64748B"}}}%%
 flowchart LR
-    csv["Michelin My Maps CSV<br/>commit eb73b9b"] -->|SHA-256 check| clean["src/data<br/>clean with Polars"]
-    clean --> parquet[("data/michelin_clean.parquet")]
-    parquet --> rmd["report/report.Rmd<br/>logit, clustered errors"]
-    rmd --> report["report/report.pdf"]
-    parquet --> export["slides/export.R<br/>reruns the report's code"]
-    export --> numbers["numbers.json and figures"]
-    numbers --> typ["slides/main.typ"]
-    typ --> slides["slides/slides.pdf"]
+    csv["Pinned CSV"] --> data["src/data<br/>check and clean"]
+    data --> rmd["report.Rmd<br/>model and text"]
+    rmd --> pdf["report.pdf"]
+    rmd --> export["export.R<br/>numbers and figures"]
+    export --> typ["main.typ"]
+    typ --> slides["slides.pdf"]
 ```
 
 ## Repository layout
@@ -243,7 +243,7 @@ only-the-plate/
 │   ├── figures/
 │   └── slides.pdf
 ├── src/data/             download, checksum, cleaning, and validation
-├── assets/               README images, made by make images
+├── assets/               readme.typ and the README images it draws
 ├── Makefile
 ├── pyproject.toml
 ├── uv.lock
@@ -261,7 +261,7 @@ By [Devansh Lodha](https://github.com/devansh-lodha).
 
 - The code is under the [MIT License](LICENSE): the Python in `src/`, the R code in the report and in `slides/export.R`, the Typst code, and the Makefile.
 - The report and slides are under [CC BY 4.0](LICENSE-CC-BY-4.0): their text and figures, including `report/report.pdf` and `slides/slides.pdf`. You may share and adapt them with credit.
-- Neither license covers the data, Michelin's star image on slide 2 (© Michelin, used with credit), or quotations from Michelin. This repository does not include the data: the build downloads them from the author's GitHub repository, which is MIT-licensed, and the author shares the dataset on Kaggle under CC BY-NC 4.0. The restaurant information itself comes from the Michelin Guide website.
+- Neither license covers the data, Michelin's star image on slide 2 (© Michelin, used with credit), or quotations from Michelin. This repository does not include the data: the build downloads them from Jerry Ng's GitHub repository, which is MIT-licensed, and Ng also shares the dataset on Kaggle under CC BY-NC 4.0. The restaurant information itself comes from the Michelin Guide website.
 
 ## References
 
