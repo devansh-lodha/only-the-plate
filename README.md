@@ -215,7 +215,7 @@ Install the R packages with `install.packages(c("nanoparquet", "dplyr", "ggplot2
 | `make data` | Downloads the pinned CSV, checks its SHA-256, and writes the cleaned data to `data/` |
 | `make report` | Renders `report/report.pdf` |
 | `make slides` | Exports the report's numbers and figures, then compiles `slides/slides.pdf` |
-| `make images` | Renders the README images into `assets/` |
+| `make images` | Draws the images in `assets/` |
 | `make clean` | Removes the downloaded data and scratch files |
 
 ```mermaid
@@ -243,7 +243,7 @@ only-the-plate/
 │   ├── figures/
 │   └── slides.pdf
 ├── src/data/             download, checksum, cleaning, and validation
-├── assets/               readme.typ and the README images it draws
+├── assets/               readme.typ and the images it draws
 ├── Makefile
 ├── pyproject.toml
 ├── uv.lock

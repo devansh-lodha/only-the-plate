@@ -3,7 +3,7 @@
 #   make data     download the pinned CSV, check its SHA-256, and write the cleaned Parquet file
 #   make report   render report/report.pdf
 #   make slides   export the report's numbers and figures, then compile slides/slides.pdf
-#   make images   draw the README's images into assets/
+#   make images   draw the README's images and the social preview into assets/
 #   make clean    remove the downloaded data and scratch files
 
 # The README's images, each drawn by assets/readme.typ under this name.
@@ -28,6 +28,7 @@ images: slides
 	for name in $(IMAGES); do \
 		typst compile --root . --ppi 144 --input name=$$name assets/readme.typ assets/$$name.png || exit 1; \
 	done
+	typst compile --root . --ppi 72 --input name=social-preview assets/readme.typ assets/social-preview.png
 
 clean:
 	rm -rf data temp

@@ -1,4 +1,4 @@
-// The README's images, one per name. `make images` draws them all; to draw one:
+// The README's images and the social preview, one per name. `make images` draws them all; to draw one:
 //   typst compile --root . --ppi 144 --input name=banner assets/readme.typ assets/banner.png
 // Every number comes from slides/numbers.json and every figure from slides/, so the README always
 // matches the report.
@@ -14,8 +14,15 @@
 #let blue = rgb("#2B6CB0")
 #let coral = rgb("#C24B38")
 
-// A white card with rounded corners on a transparent page, so it reads on light and dark pages.
-#set page(width: auto, height: auto, margin: 1pt, fill: none)
+// A white card with rounded corners on a transparent page, so it reads on light and dark pages. The
+// social preview fills its page instead, because link previews need a solid background.
+#let social = name == "social-preview"
+#set page(
+  width: if social { 1280pt } else { auto },
+  height: if social { 640pt } else { auto },
+  margin: if social { 0pt } else { 1pt },
+  fill: if social { white },
+)
 #set text(font: "Lato", fill: ink, lang: "en")
 #let card(width: auto, height: auto, inset: 0pt, radius: 14pt, body) = block(
   width: width, height: height, inset: inset, radius: radius, clip: true,
@@ -65,7 +72,8 @@
 #let banner = {
   let clear = n.features.filter(x => x.clear).sorted(key: x => -value(x.est))
   let unclear = n.features.filter(x => not x.clear).map(x => lower(x.label))
-  card(width: 1280pt, height: 640pt, inset: (x: 72pt), radius: 28pt, align(horizon, grid(
+  let frame = if social { block.with(width: 100%, height: 100%) } else { card.with(width: 1280pt, height: 640pt, radius: 28pt) }
+  frame(inset: (x: 72pt), align(horizon, grid(
     columns: (1fr, 640pt),
     column-gutter: 48pt,
     align: horizon,
@@ -86,7 +94,7 @@
   )))
 }
 
-#if name == "banner" { banner }
+#if name in ("banner", "social-preview") { banner }
 #if name == "differences" {
   card(inset: 1cm, image("../slides/figures/differences.pdf", width: 27.7cm))
 }
