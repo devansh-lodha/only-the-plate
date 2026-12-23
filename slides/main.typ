@@ -226,7 +226,7 @@
     place(dx: (x(6) + 10) * 1pt, dy: (y(1) - 3) * 1pt, text(size: 17pt, weight: "bold", fill: teal)[logit S-curve])
     place(dx: left * 1pt, dy: 0pt, text(size: 17pt, fill: muted)[chance of a star])
     place(dx: x(-5.7) * 1pt, dy: (top + 8) * 1pt, text(size: 17pt, fill: muted)[above 1: impossible])
-    place(dx: x(0.2) * 1pt, dy: (y(0) + 8) * 1pt, text(size: 17pt, fill: muted)[below 0: impossible])
+    place(dx: x(-1.1) * 1pt, dy: (y(0) + 8) * 1pt, text(size: 17pt, fill: muted)[below 0: impossible])
     place(dx: left * 1pt, dy: (bottom + 10) * 1pt, text(size: 17pt, fill: muted)[weighted sum of the variables, $z$])
   })
 }
@@ -552,7 +552,7 @@
     (explain[the wine list's standard error if every restaurant were independent], explain[the same standard error, allowing for links within each country]),
     gutter: 1.8cm,
   )
-  #note[Fewer independent units mean a larger standard error, as $sigma \/ sqrt(n)$ grows when $n$ shrinks. Clustering widens #n.n_se_wider of the #n.n_features standard errors.]
+  #note[Restaurants in a country lean together, so they hold less separate evidence than their number suggests. Clustering widens #n.n_se_wider of the #n.n_features standard errors.]
 ]
 
 #let teal-fill = rgb("#D6F2EF")
@@ -641,7 +641,7 @@
   #note[If $H_0$ holds, $z$ roughly follows this bell curve, the standard normal: it lands beyond ±#n.z_five only 5% of the time.]
 ]
 
-#slide("Method · Multiple testing")[Eleven tests make a Type I error likely][
+#slide("Method · Multiple testing")[Eleven tests risk a Type I error][
   #numbers(
     (1fr, 1fr, 1fr),
     head: (kicker[One test], kicker[All 11 tests], kicker[At least one error]),
@@ -699,7 +699,7 @@
 ]
 
 #let change-kicker = block(below: 22pt, kicker[Average change in the chance of a star, in percentage points])
-#slide("Results")[Comforts go with slightly more stars][
+#slide("Results")[Comfort and access go with more stars][
   #change-kicker
   #numbers(
     (1fr, 1fr, 1fr),
@@ -742,18 +742,19 @@
   #note[Brunch and terraces go with fewer stars before any model. The #n.n_flipped features that change sign are not clear, and starred pages list more facilities overall (#n.listed_star vs #n.listed_other).]
 ]
 
-#slide("Results · Robustness")[Other choices keep all six directions][
+#slide("Results · Robustness", gap: 22pt)[Other choices keep all six directions][
   #ruled(
     columns: (1fr, auto, auto),
     align: (left, left, right),
     size: 21pt,
-    pad: 0.36em,
+    pad: 0.27em,
     header: ([Alternative choice], [Largest change, in points], [Same direction]),
     ..n.checks.map(c => {
       let name = if c.name == "Probit instead of logit" { [Probit: a normal S-curve] } else { c.name }
       (name, [#text(weight: "bold", c.shift) #h(6pt) #text(fill: muted, cap(c.feature))], c.kept)
     }).flatten(),
   )
+  #note[The wine list and brunch also stay clear under every choice. The other #n.n_sometimes_word miss the strict bar at least once.]
 ]
 
 // Part 9: what the results can and cannot show, and the answer.
@@ -777,7 +778,7 @@
 
 #statement("The answer")[
   #headline[Six of 11 features differ clearly, \ but not as luxury predicts]
-  #support[At the same price, #box(higher[comforts and wine lists]) go with more stars, #box(lower[terraces and brunch]) with fewer, and #box(unclear[a great view and valet parking]) lose their raw advantage.]
+  #support[At the same price, #box(higher[comfort, access, and wine lists]) go with more stars, #box(lower[terraces and brunch]) with fewer, and #box(unclear[a great view and valet parking]) lose their raw advantage.]
 ]
 
 #slide("What it means · Limitations")[What it cannot show, and what comes next][
@@ -917,7 +918,7 @@ rare_terms <- features[feature_share < 0.01]
   #metadata(none) <app-b1>
   #tech(
     [
-      #part("Idea")[#words[Valet parking is common in tier 4, and tier 4 holds most stars, so a raw comparison credits valet parking with part of tier 4's advantage.]]
+      #part("Idea")[#words[Valet parking is common in tier 4, and tier 4 holds most stars, so a raw comparison credits valet parking with part of tier 4’s advantage.]]
       #part("Math")[
         #set text(size: 18pt)
         With $Y$: star, $X$: valet parking, $Z$: tier 4,
@@ -1011,7 +1012,7 @@ rest <- rest %>% mutate(baseline =
   )
 ]
 
-#slide("Appendix C · The model", gap: 22pt)[Equal steps between price tiers][
+#slide("Appendix C · The model", gap: 22pt)[Nearly equal steps between price tiers][
   #metadata(none) <app-c4>
   #ruled(
     columns: (auto, auto),
@@ -1071,7 +1072,7 @@ mean(plogis(x1 %*% beta) -
     pad: 0.5em,
     lines: true,
     header: ([Assumption], [In our model], [What we do]),
-    [Correct shape: the S-curve fits], [Cannot be tested directly], [A probit curve gives the same results],
+    [Correct shape: the S-curve fits], [Not tested directly], [A probit curve gives the same results],
     [Independence (no autocorrelation)], [Fails within countries], [Clustered standard errors],
     [No perfect multicollinearity], [Holds once one country is left out], [Nothing needed],
     [Exogeneity: nothing left out moves with a feature and stars], [Fails: the cooking is unmeasured, and a star may change a restaurant], [Read every estimate as an association],
