@@ -133,12 +133,50 @@
   }))
 }
 
+// Shares as bars on a track that runs from 0 to 100%, with the number at the right.
+#let share-bar(share, color) = box(width: 100%, height: 30pt, fill: track, radius: 4pt, clip: true,
+  rect(width: float(share) * 1%, height: 100%, fill: color))
+#let share-number(share, color) = text(size: 34pt, weight: "bold", fill: color, share + "%")
+#let share-card(title, columns, ..cells) = card(width: 900pt, inset: (x: 40pt, y: 34pt), {
+  kicker(title)
+  v(24pt, weak: true)
+  set text(size: 24pt)
+  grid(columns: columns, column-gutter: 24pt, row-gutter: 18pt, align: horizon, ..cells)
+})
+
+// Two features with and without: the raw gaps before anything is held fixed.
+#let raw-gaps = {
+  let find(key) = n.features.find(x => x.key == key)
+  let rows = ("wine", "valet").map(key => {
+    let x = find(key)
+    (
+      grid.cell(rowspan: 2, text(weight: "bold", x.label)),
+      text(fill: muted)[with], share-bar(x.rate_with, blue), align(right, share-number(x.rate_with, blue)),
+      text(fill: muted)[without], share-bar(x.rate_without, muted), align(right, share-number(x.rate_without, muted)),
+    )
+  })
+  share-card([Share holding a star], (260pt, auto, 1fr, 120pt), ..rows.first(), grid.cell(colspan: 4, v(6pt)), ..rows.last())
+}
+
+// The share holding a star in each price tier.
+#let price-tiers = {
+  let names = ("Tier 1, cheapest", "Tier 2", "Tier 3", "Tier 4, most expensive")
+  let rows = range(4).map(i => (
+    stack(spacing: 8pt, text(weight: "bold", names.at(i)),
+      text(size: 18pt, fill: muted)[#n.tiers.at(i).split(" ").first() restaurants]),
+    share-bar(n.tier_rate.at(i), blue),
+    align(right, share-number(n.tier_rate.at(i), blue)),
+  ))
+  share-card([Share holding a star, by price tier], (290pt, 1fr, 120pt), ..rows.flatten())
+}
+
 #if name in ("banner", "social-preview") { banner }
 #if name == "pipeline" { pipeline }
 #if name == "differences" {
   card(inset: 1cm, image("../slides/figures/differences.pdf", width: 27.7cm))
 }
-#if name == "puzzle" { slide-part(5, 1.9cm, 4.55cm, 25cm, 10.35cm) }
+#if name == "raw-gaps" { raw-gaps }
+#if name == "price-tiers" { price-tiers }
 #if name == "price-bias" { slide-part(17, 2.6cm, 4.5cm, 27.4cm, 13cm) }
 #if name == "model" { slide-part(20, 1.9cm, 3.75cm, 27.8cm, 15cm) }
-#if name == "clustering" { slide-part(24, 1.9cm, 4.55cm, 27.3cm, 12.4cm) }
+#if name == "clustering" { slide-part(24, 1.9cm, 4.55cm, 27.9cm, 12.4cm) }
