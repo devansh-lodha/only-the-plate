@@ -11,6 +11,7 @@
   "n_clear_word": "six",
   "n_unclear_word": "five",
   "n_checks_word": "eight",
+  "n_sometimes_word": "four",
   "n_stars": "3,880",
   "star_share": "19.7",
   "tier_rate": ["0.1", "1.2", "17.9", "66.0"],
@@ -591,7 +592,8 @@
       "change": "0.3 (garden or park)",
       "shift": "0.3",
       "feature": "garden or park",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": []
     },
     {
       "name": "A baseline for each price tier",
@@ -599,7 +601,8 @@
       "change": "0.1 (brunch)",
       "shift": "0.1",
       "feature": "brunch",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": []
     },
     {
       "name": "Without town size",
@@ -607,7 +610,8 @@
       "change": "0.6 (car park)",
       "shift": "0.6",
       "feature": "car park",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": ["wheelchair access"]
     },
     {
       "name": "Without country baselines",
@@ -615,7 +619,8 @@
       "change": "3.4 (brunch)",
       "shift": "3.4",
       "feature": "brunch",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": ["air conditioning", "wheelchair access"]
     },
     {
       "name": "With the three rare features",
@@ -623,7 +628,8 @@
       "change": "0.2 (notable sake list)",
       "shift": "0.2",
       "feature": "notable sake list",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": []
     },
     {
       "name": "Without empty facility lists",
@@ -631,7 +637,8 @@
       "change": "0.5 (interesting wine list)",
       "shift": "0.5",
       "feature": "interesting wine list",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": ["terrace"]
     },
     {
       "name": "Tiers 3 and 4 only",
@@ -639,7 +646,8 @@
       "change": "1.2 (brunch)",
       "shift": "1.2",
       "feature": "brunch",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": ["wheelchair access", "car park"]
     },
     {
       "name": "Stars counted from 0 to 3",
@@ -647,7 +655,8 @@
       "change": "2.1 (valet parking)",
       "shift": "2.1",
       "feature": "valet parking",
-      "kept": "6 of 6"
+      "kept": "6 of 6",
+      "missed": []
     }
   ]
 }

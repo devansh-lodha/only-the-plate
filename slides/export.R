@@ -102,14 +102,16 @@ numbers <- with(e, {
     share = pct(mean(rest[[f]]))
   ))
 
-  checks <- lapply(check_rows, function(ch) list(
-    name = ch$name,
-    n = int(ch$n),
-    change = paste0(num(ch$shift), " (", ch$feature, ")"),
-    shift = num(ch$shift),
-    feature = ch$feature,
-    kept = paste(ch$kept, "of", length(clear))
-  ))
+  checks <- lapply(seq_along(check_rows), function(i) with(check_rows[[i]], list(
+    name = name,
+    n = int(n),
+    change = paste0(num(shift), " (", feature, ")"),
+    shift = num(shift),
+    feature = feature,
+    kept = paste(kept, "of", length(clear)),
+    # The clear differences that miss the Bonferroni level under this choice.
+    missed = I(unname(tolower(feature_label[clear[check_p[, i] >= bonferroni]])))
+  )))
 
   list(
     n_raw = int(n_raw),
@@ -125,6 +127,8 @@ numbers <- with(e, {
     n_clear_word = number_word(length(clear)),
     n_unclear_word = number_word(length(main_terms) - length(clear)),
     n_checks_word = number_word(length(check_rows)),
+    # The clear differences that miss the Bonferroni level under at least one other choice.
+    n_sometimes_word = number_word(length(clear) - length(always_clear)),
     n_stars = int(sum(rest$star)),
     star_share = pct(mean(rest$star)),
     tier_rate = unname(pct(tier_rate)),
